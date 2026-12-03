@@ -9,7 +9,7 @@ if (isset($_SESSION['user'])) {
         'siswa'     => 'siswa/beranda_siswa.php',
         'orang_tua' => 'orang_tua_siswa/beranda_ortu.php',
         'guru'      => 'guru/beranda_guru.php',
-        'admin'     => 'admin/index.php',
+        'admin'     => 'admin/beranda_admin.php',
         default     => '',
     };
     if ($tujuan !== '') {
@@ -22,6 +22,8 @@ $error = $_SESSION['login_error'] ?? ($_GET['error'] ?? null);
 $oldUsername = $_SESSION['old_username'] ?? '';
 unset($_SESSION['login_error'], $_SESSION['old_username']);
 ?>
+
+
 <!DOCTYPE html>
 <html lang="id">
 <head>

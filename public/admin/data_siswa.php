@@ -344,7 +344,7 @@ require_once __DIR__ . '/../../app/siswa_logic/data_siswa_logic.php';
 
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Password Baru</label>
-                    <input type="text" name="password_baru" id="edit-siswa-pass" placeholder="Kosongkan jika tidak ingin mengubah password"
+                    <label><input type="checkbox" name="reset_password"> Reset kata sandi (dibuat acak)</label>
                            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-primary-blue">
                 </div>
 

@@ -3,25 +3,25 @@
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'tambah_siswa') {
     $nisn          = trim($_POST['nisn'] ?? '');
     $nama_siswa    = trim($_POST['nama_siswa'] ?? '');
-    $id_kelas      = !empty($_POST['id_kelas']) ? (int) $_POST['id_kelas'] : 0;
-    $id_ortu       = !empty($_POST['id_orang_tua']) ? (int) $_POST['id_orang_tua'] : 0;
+    $id_kelas      = (int) ($_POST['id_kelas'] ?? 0);       
+    $id_ortu       = (int) ($_POST['id_orang_tua'] ?? 0);
     $jenis_kelamin = strtolower(trim($_POST['jenis_kelamin'] ?? 'l'));
-    $pass_in       = trim($_POST['password'] ?? '');
 
     if (!in_array($jenis_kelamin, ['l', 'p'], true)) {
         $jenis_kelamin = 'l';
     }
 
-    if ($nisn === '' || $nama_siswa === '') {
-        $flash_error = 'NISN dan Nama Lengkap Siswa wajib diisi.';
+    // BARU: NISN harus 10 digit angka, kelas dan ortu wajib dipilih
+    if (!preg_match('/^[0-9]{10}$/', $nisn) || $nama_siswa === '') {
+        $flash_error = 'NISN harus 10 digit angka, dan nama wajib diisi.';
+    } elseif ($id_kelas <= 0 || $id_ortu <= 0) {
+        $flash_error = 'Kelas dan orang tua wajib dipilih.';
     } else {
         try {
-            $username_akun = preg_replace('/[^a-zA-Z0-9_]/', '', $nisn);
-            if ($username_akun === '') {
-                $username_akun = 'siswa_' . rand(100, 999);
-            }
+            $conn->begin_transaction();                      
 
-            $password_awal = $pass_in !== '' ? $pass_in : 'siswa123';
+            $username_akun = $nisn;                           
+            $password_awal = bin2hex(random_bytes(4));        
             $password_hash = password_hash($password_awal, PASSWORD_DEFAULT);
 
             $stmtUser = $conn->prepare("INSERT INTO users (username, password, role, aktif) VALUES (?, ?, 'siswa', 1)");
@@ -35,15 +35,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'tamba
                 VALUES (?, ?, ?, ?, ?, ?, 1)
             ");
             $stmtSiswa->bind_param('iiisss', $id_users, $id_kelas, $id_ortu, $nisn, $nama_siswa, $jenis_kelamin);
-
-            if ($stmtSiswa->execute()) {
-                $flash_success = 'Data siswa "' . $nama_siswa . '" berhasil ditambahkan. Username: ' . $username_akun . ' | Password: ' . $password_awal;
-            } else {
-                $flash_error = 'Gagal menambah data siswa.';
-            }
+            $stmtSiswa->execute();                            
             $stmtSiswa->close();
+
+            $conn->commit();                                  
+            $flash_success = 'Data siswa "' . $nama_siswa . '" berhasil ditambahkan. Username: ' . $username_akun . ' | Password: ' . $password_awal;
         } catch (mysqli_sql_exception $e) {
-            $flash_error = 'Gagal menambah data siswa: ' . $e->getMessage();
+            $conn->rollback();                                
+            error_log('tambah_siswa: ' . $e->getMessage());   
+            $flash_error = ((int) $e->getCode() === 1062)
+                ? 'NISN sudah terdaftar.'
+                : 'Gagal menambah data siswa. Coba lagi.';
         }
     }
 }
@@ -57,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'edit_
     $id_ortu       = !empty($_POST['id_orang_tua']) ? (int) $_POST['id_orang_tua'] : 0;
     $jenis_kelamin = strtolower(trim($_POST['jenis_kelamin'] ?? 'l'));
     $aktif         = isset($_POST['aktif']) ? 1 : 0;
-    $pass_baru     = trim($_POST['password_baru'] ?? '');
+    $pass_baru = isset($_POST['reset_password']) ? bin2hex(random_bytes(4)) : '';
 
     if (!in_array($jenis_kelamin, ['l', 'p'], true)) {
         $jenis_kelamin = 'l';
@@ -103,46 +105,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'edit_
             }
             $flash_success = $msg;
         } catch (mysqli_sql_exception $e) {
-            $flash_error = 'Gagal memperbarui data siswa: ' . $e->getMessage();
+    error_log('edit_siswa: ' . $e->getMessage());
+    $flash_error = 'Gagal memperbarui data siswa. Coba lagi.';
         }
     }
 }
 
-// 3. HAPUS SISWA
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'hapus_siswa') {
+// 3. NONAKTIFKAN SISWA
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'nonaktif_siswa') {
     $id_siswa = (int) ($_POST['id_siswa'] ?? 0);
 
     if ($id_siswa <= 0) {
         $flash_error = 'ID siswa tidak valid.';
     } else {
         try {
-            $id_users = 0;
-            $stmtGet = $conn->prepare("SELECT id_users FROM siswa WHERE id_siswa = ? LIMIT 1");
-            $stmtGet->bind_param('i', $id_siswa);
-            $stmtGet->execute();
-            $resGet = $stmtGet->get_result();
-            if ($rowGet = $resGet->fetch_assoc()) {
-                $id_users = (int) ($rowGet['id_users'] ?? 0);
-            }
-            $stmtGet->close();
-
-            $stmtDel = $conn->prepare("DELETE FROM siswa WHERE id_siswa = ?");
-            $stmtDel->bind_param('i', $id_siswa);
-
-            if ($stmtDel->execute()) {
-                if ($id_users > 0) {
-                    $stmtDelUser = $conn->prepare("DELETE FROM users WHERE id_users = ?");
-                    $stmtDelUser->bind_param('i', $id_users);
-                    $stmtDelUser->execute();
-                    $stmtDelUser->close();
-                }
-                $flash_success = 'Data siswa berhasil dihapus.';
-            } else {
-                $flash_error = 'Gagal menghapus data siswa.';
-            }
-            $stmtDel->close();
+            $stmt = $conn->prepare("
+            UPDATE siswa
+            SET id_kelas = ?, id_ortu = ?, nama = ?, jenis_kelamin = ?, aktif = ?
+            WHERE id_siswa = ?
+            ");
+            $stmt->bind_param('iissii', $id_kelas, $id_ortu, $nama_siswa, $jenis_kelamin, $aktif, $id_siswa);
+            $stmt->execute();
+            $stmt->close();
+            $flash_success = 'Siswa dinonaktifkan. Riwayat jurnal tetap tersimpan.';
         } catch (mysqli_sql_exception $e) {
-            $flash_error = 'Gagal menghapus data siswa: ' . $e->getMessage();
+            error_log('nonaktif_siswa: ' . $e->getMessage());
+            $flash_error = 'Gagal menonaktifkan siswa.';
         }
     }
 }

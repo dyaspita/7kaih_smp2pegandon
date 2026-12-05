@@ -27,9 +27,11 @@ $result = $stmt->get_result();
 $user = $result->fetch_assoc();
 
 // 2. Cek akun ada, aktif, dan password cocok dengan hash
-if (!$user || (int)($user['aktif'] ?? 1) !== 1 || !password_verify($password, $user['password'])) {
-    header("Location: ../public/login.php?error=Username atau password salah!");
-    exit;
+if (!$user || (int) $user['aktif'] !== 1 || !password_verify($password, $user['password'])) {
+$_SESSION['login_error'] = 'Username atau password salah!';
+$_SESSION['old_username'] = $username;
+header("Location: ../public/login.php");    
+exit;
 }
 
 // 3. Ambil nama profil sesuai role dari tabel masing-masing
@@ -58,6 +60,11 @@ if ($q) {
     }
 }
 
+if (!in_array($role, ['siswa', 'orang_tua', 'guru', 'admin'], true)) {
+    header("Location: ../public/login.php?error=Akun tidak dapat digunakan!");
+    exit;
+}
+
 // 4. Simpan data ke session & update terakhir_login
 session_regenerate_id(true);
 $_SESSION['user'] = [
@@ -76,7 +83,7 @@ $tujuan = match ($role) {
     'siswa'     => '../public/siswa/beranda_siswa.php',
     'orang_tua' => '../public/orang_tua_siswa/beranda_ortu.php',
     'guru'      => '../public/guru/beranda_guru.php',
-    'admin'     => '../public/admin/index.php',
+    'admin'     => '../public/admin/beranda_admin.php',
     default     => '../public/login.php',
 };
 

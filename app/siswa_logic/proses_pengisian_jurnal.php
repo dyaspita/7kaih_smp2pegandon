@@ -18,7 +18,7 @@ if (!function_exists('e')) {
 }
 
 // Batas pengisian susulan (hari ke belakang). Ubah di sini kalau sekolah minta lain.
-const BATAS_SUSULAN_HARI = 7;
+const BATAS_SUSULAN_HARI = 1;
 
 // Peta: id_kebiasaan => [nama checkbox, nama input keterangan, nama input jam]
 $peta_kebiasaan = [

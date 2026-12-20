@@ -6,8 +6,8 @@ if (!function_exists('e')) {
     }
 }
 
-// Batas susulan (hari ke belakang). Harus sama dengan di proses_pengisian_jurnal.php
-defined('BATAS_SUSULAN_HARI') or define('BATAS_SUSULAN_HARI', 7);
+// Batas susulan
+defined('BATAS_SUSULAN_HARI') or define('BATAS_SUSULAN_HARI', 1);
 
 function nama_bulan_id(int $n): string
 {

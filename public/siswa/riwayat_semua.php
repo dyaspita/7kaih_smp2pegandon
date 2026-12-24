@@ -38,7 +38,7 @@ $tgl_akhir = date('Y-m-t', strtotime($tgl_awal));
 $judul_bulan = nama_bulan_id((int) substr($bulan_pilih, 5, 2)) . ' ' . substr($bulan_pilih, 0, 4);
 
 $stmt = $conn->prepare("
-    SELECT j.tanggal, j.waktu_pengisian, j.status_ortu, j.catatan_ortu,
+    SELECT j.id_jurnal, j.tanggal, j.waktu_pengisian, j.status_ortu, j.catatan_ortu,
            j.status_guru, j.umpan_balik,
            COALESCE(SUM(d.terlaksana), 0) AS jumlah
     FROM jurnal_harian j
@@ -51,6 +51,10 @@ $stmt->bind_param('iss', $id_siswa, $tgl_awal, $tgl_akhir);
 $stmt->execute();
 $daftar = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
+
+$flash_success = $_SESSION['flash_success'] ?? '';
+$flash_error   = $_SESSION['flash_error'] ?? '';
+unset($_SESSION['flash_success'], $_SESSION['flash_error']);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -73,111 +77,102 @@ $stmt->close();
 
     <div id="sidebar-backdrop" onclick="toggleSidebar()" class="fixed inset-0 bg-black/50 z-40 hidden md:hidden"></div>
 
-    <div class="flex-1 flex flex-col h-full overflow-y-auto w-full">
+    <div class="flex-1 flex flex-col h-full overflow-y-auto w-full min-w-0">
 
         <header class="bg-white border-b border-gray-200 px-4 md:px-6 py-4 flex justify-between items-center shadow-sm">
             <div class="flex items-center space-x-3">
-                <button onclick="toggleSidebar()" class="md:hidden p-2 rounded-xl bg-gray-100 text-navy-dark">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
-                    </svg>
-                </button>
+                <button onclick="toggleSidebar()" class="md:hidden px-3 py-2 rounded-xl bg-gray-100 text-[#0D47A1]">&#9776;</button>
                 <div>
-                    <h1 class="text-base md:text-lg font-bold text-navy-dark">Riwayat Jurnal</h1>
+                    <h1 class="text-base md:text-lg font-bold text-[#0D47A1]">Riwayat Jurnal</h1>
                     <p class="text-xs text-gray-500 hidden sm:block">Gerakan 7 Kebiasaan Anak Indonesia Hebat</p>
                 </div>
             </div>
             <div class="flex items-center space-x-2">
-                <div class="w-9 h-9 rounded-full bg-blue-100 flex items-center justify-center text-navy-dark font-bold text-sm">
+                <div class="w-9 h-9 rounded-full bg-blue-100 flex items-center justify-center text-[#0D47A1] font-bold text-sm">
                     <?= e(mb_substr($nama_siswa, 0, 1)) ?>
                 </div>
                 <span class="text-xs md:text-sm font-semibold text-gray-700"><?= e($nama_siswa) ?></span>
             </div>
         </header>
 
-        <main class="p-4 md:p-8 max-w-4xl mx-auto w-full space-y-6">
+        <main class="p-4 md:p-8 max-w-6xl mx-auto w-full space-y-6">
 
-            <!-- Pilih bulan -->
+            <?php if ($flash_success !== ''): ?>
+                <div class="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm"><?= e($flash_success) ?></div>
+            <?php endif; ?>
+            <?php if ($flash_error !== ''): ?>
+                <div class="px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm"><?= e($flash_error) ?></div>
+            <?php endif; ?>
+
             <section class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200">
                 <form method="GET" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-base font-bold text-navy-dark"><?= e($judul_bulan) ?></h2>
+                        <h2 class="text-base font-bold text-[#0D47A1]"><?= e($judul_bulan) ?></h2>
                         <p class="text-xs text-gray-500"><?= count($daftar) ?> jurnal tercatat di bulan ini</p>
                     </div>
                     <div class="flex items-center gap-2">
-                        <input type="month" name="bulan" value="<?= e($bulan_pilih) ?>" max="<?= e($bulan_ini) ?>"
-                               class="px-3 py-2 bg-gray-50 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
-                        <button type="submit" class="bg-primary-blue hover:bg-blue-600 text-white text-sm font-medium px-4 py-2 rounded-xl transition">
-                            Tampilkan
-                        </button>
+                        <input type="month" name="bulan" value="<?= e($bulan_pilih) ?>" max="<?= e($bulan_ini) ?>" class="px-3 py-2 bg-gray-50 border border-gray-300 rounded-xl text-sm">
+                        <button type="submit" class="bg-[#2196F3] hover:bg-blue-600 text-white text-sm font-medium px-4 py-2 rounded-xl">Tampilkan</button>
                     </div>
                 </form>
             </section>
 
-            <!-- Tabel riwayat -->
-            <section class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+            <section class="bg-white p-4 md:p-6 rounded-2xl shadow-sm border border-gray-200">
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
+                    <table class="w-full min-w-[800px] text-left border-collapse">
                         <thead>
-                            <tr class="border-b border-gray-100 text-xs text-gray-400 uppercase">
-                                <th class="py-3 px-4">Tanggal</th>
-                                <th class="py-3 px-4">Terlaksana</th>
-                                <th class="py-3 px-4">Orang Tua</th>
-                                <th class="py-3 px-4">Wali Kelas</th>
-                                <th class="py-3 px-4">Catatan</th>
+                            <tr class="border-b border-gray-200 text-xs text-gray-400 uppercase">
+                                <th class="py-3 px-3">Tanggal</th>
+                                <th class="py-3 px-3">Terlaksana</th>
+                                <th class="py-3 px-3">Orang Tua</th>
+                                <th class="py-3 px-3">Wali Kelas</th>
+                                <th class="py-3 px-3">Catatan Ortu</th>
+                                <th class="py-3 px-3">Catatan Guru</th>
+                                <th class="py-3 px-3 text-center">Aksi</th>
                             </tr>
                         </thead>
                         <tbody class="text-sm divide-y divide-gray-100 text-gray-700">
                             <?php if (empty($daftar)): ?>
-                                <tr>
-                                    <td colspan="5" class="py-8 text-center text-xs text-gray-400">
-                                        Belum ada jurnal di bulan ini.
+                                <tr><td colspan="7" class="py-8 text-center text-xs text-gray-400">Belum ada jurnal di bulan ini.</td></tr>
+                            <?php endif; ?>
+                            <?php foreach ($daftar as $j): ?>
+                                <tr class="hover:bg-gray-50 align-top">
+                                    <td class="py-3 px-3 text-xs whitespace-nowrap">
+                                        <?= e(tanggal_indo($j['tanggal'])) ?>
+                                        <?php if (is_susulan($j['tanggal'], $j['waktu_pengisian'])): ?>
+                                            <span class="block mt-1 text-[10px] font-semibold text-amber-600">Diisi susulan</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="py-3 px-3"><?= badge((int) $j['jumlah'] . '/7', 'bg-blue-100 text-blue-700') ?></td>
+                                    <td class="py-3 px-3"><?= badge_ortu((string) $j['status_ortu']) ?></td>
+                                    <td class="py-3 px-3"><?= badge_guru((string) $j['status_guru']) ?></td>
+                                    <td class="py-3 px-3 text-xs text-gray-500"><?= e($j['catatan_ortu'] ?: '-') ?></td>
+                                    <td class="py-3 px-3 text-xs text-gray-500"><?= e($j['umpan_balik'] ?: '-') ?></td>
+                                    <td class="py-3 px-3 text-center">
+                                        <?php if ($j['status_ortu'] === 'ditolak'): ?>
+                                            <a href="edit_jurnal.php?id=<?= (int) $j['id_jurnal'] ?>" title="Edit jurnal" aria-label="Edit jurnal"
+                                               class="inline-flex p-2 rounded-lg bg-blue-50 text-[#0D47A1] hover:bg-blue-100">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                                                </svg>
+                                            </a>
+                                        <?php else: ?>
+                                            <span class="text-xs text-gray-300">-</span>
+                                        <?php endif; ?>
                                     </td>
                                 </tr>
-                            <?php else: ?>
-                                <?php foreach ($daftar as $j): ?>
-                                    <tr class="hover:bg-gray-50 align-top">
-                                        <td class="py-3 px-4 text-xs">
-                                            <?= e(tanggal_indo($j['tanggal'])) ?>
-                                            <?php if (is_susulan($j['tanggal'], $j['waktu_pengisian'])): ?>
-                                                <span class="block mt-1 text-[10px] font-semibold text-amber-600">Diisi susulan</span>
-                                            <?php endif; ?>
-                                        </td>
-                                        <td class="py-3 px-4">
-                                            <?= badge((int) $j['jumlah'] . '/7', 'bg-blue-100 text-blue-700') ?>
-                                        </td>
-                                        <td class="py-3 px-4"><?= badge_ortu((string) $j['status_ortu']) ?></td>
-                                        <td class="py-3 px-4"><?= badge_guru((string) $j['status_guru']) ?></td>
-                                        <td class="py-3 px-4 text-xs text-gray-500">
-                                            <?php if (!empty($j['catatan_ortu'])): ?>
-                                                <div><span class="font-semibold">Ortu:</span> <?= e($j['catatan_ortu']) ?></div>
-                                            <?php endif; ?>
-                                            <?php if (!empty($j['umpan_balik'])): ?>
-                                                <div><span class="font-semibold">Guru:</span> <?= e($j['umpan_balik']) ?></div>
-                                            <?php endif; ?>
-                                            <?php if (empty($j['catatan_ortu']) && empty($j['umpan_balik'])): ?>
-                                                -
-                                            <?php endif; ?>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
+                            <?php endforeach; ?>
                         </tbody>
                     </table>
                 </div>
             </section>
-
         </main>
     </div>
 
     <script>
         function toggleSidebar() {
-            const sidebar = document.getElementById('sidebar');
-            const backdrop = document.getElementById('sidebar-backdrop');
-            if (sidebar && backdrop) {
-                sidebar.classList.toggle('-translate-x-full');
-                backdrop.classList.toggle('hidden');
-            }
+            document.getElementById('sidebar')?.classList.toggle('-translate-x-full');
+            document.getElementById('sidebar-backdrop').classList.toggle('hidden');
         }
     </script>
 </body>

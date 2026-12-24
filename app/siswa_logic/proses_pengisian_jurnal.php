@@ -30,8 +30,9 @@ $peta_kebiasaan = [
     6 => ['bermasyarakat', 'ket_bermasyarakat', null],
     7 => ['tidur_cepat',   'ket_tidur',         'jam_tidur'],
 ];
+    $daftar_sholat = ['subuh', 'dzuhur', 'ashar', 'maghrib', 'isya'];
 
-// id_siswa diambil dari sesi login, BUKAN dari formulir
+//mengambil id siswa
 $idUsers = (int) ($_SESSION['user']['id_users'] ?? 0);
 
 $stmt = $conn->prepare("SELECT id_siswa, nama FROM siswa WHERE id_users = ? AND aktif = 1 LIMIT 1");
@@ -75,8 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan'])) {
             $id_jurnal = (int) $conn->insert_id;
             $stmtJ->close();
 
-            $stmtD = $conn->prepare("INSERT INTO jurnal_detail (id_jurnal, id_kebiasaan, terlaksana, jam, keterangan) VALUES (?, ?, ?, ?, ?)");
-            foreach ($peta_kebiasaan as $id_kebiasaan => [$nama_cb, $nama_ket, $nama_jam]) {
+            $stmtD = $conn->prepare("INSERT INTO jurnal_detail (id_jurnal, id_kebiasaan, terlaksana, jam, keterangan, sholat) VALUES (?, ?, ?, ?, ?, ?)");            foreach ($peta_kebiasaan as $id_kebiasaan => [$nama_cb, $nama_ket, $nama_jam]) {
                 $terlaksana = isset($_POST[$nama_cb]) ? 1 : 0;
                 $ket = trim($_POST[$nama_ket] ?? '');
                 $ket = $ket !== '' ? mb_substr($ket, 0, 255) : null;
@@ -90,7 +90,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan'])) {
                     }
                 }
 
-                $stmtD->bind_param('iiiss', $id_jurnal, $id_kebiasaan, $terlaksana, $jam, $ket);
+                $sholat = null;
+                if ($id_kebiasaan === 2) {
+                    $dipilih = array_intersect($daftar_sholat, (array) ($_POST['sholat'] ?? []));
+                    $sholat = $dipilih ? implode(',', $dipilih) : null;
+                    $terlaksana = $dipilih ? 1 : 0;
+                }
+
+                $stmtD->bind_param('iiisss', $id_jurnal, $id_kebiasaan, $terlaksana, $jam, $ket, $sholat);
                 $stmtD->execute();
             }
             $stmtD->close();

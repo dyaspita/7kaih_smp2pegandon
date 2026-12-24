@@ -30,9 +30,13 @@
                 <span class="w-2 h-2 <?php echo basename($_SERVER['PHP_SELF']) == 'beranda_guru.php' ? 'bg-white' : 'bg-blue-300'; ?> rounded-full"></span>
                 <span>Beranda</span>
             </a>
-            <a href="monitoring_siswa.php" class="flex items-center space-x-3 px-4 py-3 rounded-xl <?php echo basename($_SERVER['PHP_SELF']) == 'jurnal_harian.php' ? 'bg-primary-blue text-white shadow-sm' : 'text-blue-100 hover:bg-blue-950/50'; ?> text-sm font-medium transition">
-                <span class="w-2 h-2 <?php echo basename($_SERVER['PHP_SELF']) == 'monitoring_siswa.php' ? 'bg-white' : 'bg-blue-300'; ?> rounded-full"></span>
-                <span>Monitoring Siswa</span>
+            <a href="monitoring_kelas.php" class="flex items-center space-x-3 px-4 py-3 rounded-xl <?php echo basename($_SERVER['PHP_SELF']) == 'monitoring_kelas.php' ? 'bg-primary-blue text-white shadow-sm' : 'text-blue-100 hover:bg-blue-950/50'; ?> text-sm font-medium transition">
+                <span class="w-2 h-2 <?php echo basename($_SERVER['PHP_SELF']) == 'monitoring_kelas.php' ? 'bg-white' : 'bg-blue-300'; ?> rounded-full"></span>
+                <span>Monitoring Kelas</span>
+            </a>
+            <a href="rekap_kelas.php" class="flex items-center space-x-3 px-4 py-3 rounded-xl <?php echo basename($_SERVER['PHP_SELF']) == 'rekap_kelas.php' ? 'bg-primary-blue text-white shadow-sm' : 'text-blue-100 hover:bg-blue-950/50'; ?> text-sm font-medium transition">
+                <span class="w-2 h-2 <?php echo basename($_SERVER['PHP_SELF']) == 'rekap_kelas.php' ? 'bg-white' : 'bg-blue-300'; ?> rounded-full"></span>
+                <span>Rekapitulasi Data</span>
             </a>
             <a href="profil.php" class="flex items-center space-x-3 px-4 py-3 rounded-xl <?php echo basename($_SERVER['PHP_SELF']) == 'profil_siswa.php' ? 'bg-primary-blue text-white shadow-sm' : 'text-blue-100 hover:bg-blue-950/50'; ?> text-sm font-medium transition">
                 <span class="w-2 h-2 <?php echo basename($_SERVER['PHP_SELF']) == 'profil_siswa.php' ? 'bg-white' : 'bg-blue-300'; ?> rounded-full"></span>

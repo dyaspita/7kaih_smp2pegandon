@@ -125,7 +125,17 @@ require_once __DIR__ . '/../../app/siswa_logic/proses_pengisian_jurnal.php';
                                     <p class="text-xs text-gray-500">Spiritualitas & Doa harian</p>
                                 </div>
                             </div>
-                            <input type="checkbox" name="beribadah" value="1" class="w-6 h-6 rounded border-gray-300 text-primary-blue focus:ring-primary-blue cursor-pointer">
+                            <div class="pt-3 pb-3 border-t border-gray-100">
+                            <span class="block text-[11px] font-semibold text-gray-600 mb-2">SHOLAT YANG DIKERJAKAN</span>
+                            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                                <?php foreach ($daftar_sholat as $s): ?>
+                                    <label class="flex items-center space-x-2 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm cursor-pointer">
+                                        <input type="checkbox" name="sholat[]" value="<?= e($s) ?>" class="w-4 h-4">
+                                        <span><?= e(ucfirst($s)) ?></span>
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
                         </div>
                         <div class="pt-2 border-t border-gray-100">
                             <label class="block text-[11px] font-semibold text-gray-600 mb-1">KETERANGAN / CATATAN KEGIATAN</label>
@@ -252,19 +262,21 @@ require_once __DIR__ . '/../../app/siswa_logic/proses_pengisian_jurnal.php';
             }
         }
 
-        // Progres: hanya hitung 7 checkbox kebiasaan di dalam form
-        const kotakCentang = document.querySelectorAll('form input[type="checkbox"]');
-        const bar  = document.getElementById('bar-progres');
-        const teks = document.getElementById('teks-progres');
+        // Progres: 6 kebiasaan biasa + 1 Beribadah 
+            const kotakCentang = document.querySelectorAll('form input[type="checkbox"]');
+            const bar  = document.getElementById('bar-progres');
+            const teks = document.getElementById('teks-progres');
 
-        function perbaruiProgres() {
-            const n = [...kotakCentang].filter(c => c.checked).length;
-            bar.style.width = (n / 7 * 100) + '%';
-            teks.textContent = n + '/7';
-        }
+            function perbaruiProgres() {
+                const biasa = document.querySelectorAll('form input[type="checkbox"]:not([name="sholat[]"]):checked').length;
+                const ibadah = document.querySelector('form input[name="sholat[]"]:checked') ? 1 : 0;
+                const n = biasa + ibadah;
+                bar.style.width = (n / 7 * 100) + '%';
+                teks.textContent = n + '/7';
+            }
 
-        kotakCentang.forEach(c => c.addEventListener('change', perbaruiProgres));
-        perbaruiProgres();
+            kotakCentang.forEach(c => c.addEventListener('change', perbaruiProgres));
+            perbaruiProgres();
     </script>
 </body>
 </html>

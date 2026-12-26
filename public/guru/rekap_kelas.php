@@ -8,6 +8,11 @@ if (!isset($_SESSION['user']) || ($_SESSION['user']['role'] ?? '') !== 'guru') {
     exit;
 }
 
+// Aturan "Sudah Terbiasa": minimal PEMBILANG/PENYEBUT dari jumlah hari dalam bulan.
+// Ubah di sini kalau sekolah memutuskan lain.
+const AMBANG_PEMBILANG = 2;
+const AMBANG_PENYEBUT  = 3;
+
 function e(?string $value): string {
     return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES, 'UTF-8');
 }
@@ -21,7 +26,7 @@ function ambil(mysqli $conn, string $sql, string $tipe = '', ...$nilai): array {
 
 // Kelas wali pada tahun ajaran aktif
 $info = ambil($conn, "
-    SELECT g.nama_guru, k.id_kelas, k.nama_kelas, t.nama_tahun_ajaran
+    SELECT g.id_guru, g.nama_guru, k.id_kelas, k.nama_kelas, t.nama_tahun_ajaran
     FROM guru g
     JOIN kelas k ON k.id_guru = g.id_guru
     JOIN tahun_ajaran t ON t.id_tahun_ajaran = k.id_tahun_ajaran AND t.aktif = 1
@@ -30,13 +35,14 @@ $info = ambil($conn, "
 ", 'i', (int) ($_SESSION['user']['id_users'] ?? 0))[0] ?? [];
 $id_kelas = (int) ($info['id_kelas'] ?? 0);
 
-// Bulan yang direkap (format YYYY-MM)
+// Bulan yang direkap (format YYYY-MM), bulan masa depan ditolak
 $bulan = (string) ($_GET['bulan'] ?? date('Y-m'));
 if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $bulan)) $bulan = date('Y-m');
+if ($bulan > date('Y-m')) $bulan = date('Y-m');
 $awal        = $bulan . '-01';
 $akhir       = date('Y-m-t', strtotime($awal));
 $jumlah_hari = (int) date('t', strtotime($awal));
-$batas       = (int) ceil($jumlah_hari * 2 / 3);
+$batas       = (int) ceil($jumlah_hari * AMBANG_PEMBILANG / AMBANG_PENYEBUT);
 
 $kebiasaan = ambil($conn, "SELECT id_kebiasaan, nama_kebiasaan FROM kebiasaan ORDER BY urutan");
 $siswa = ambil($conn, "SELECT id_siswa, nisn, nama, jenis_kelamin FROM siswa WHERE id_kelas = ? AND aktif = 1 ORDER BY nama", 'i', $id_kelas);
@@ -63,6 +69,80 @@ foreach (ambil($conn, "
     GROUP BY j.id_siswa, d.id_kebiasaan
 ", 'iss', $id_kelas, $awal, $akhir) as $r) {
     $capaian[$r['id_siswa']][$r['id_kebiasaan']] = (int) $r['jumlah'];
+}
+
+// ===== PENETAPAN PENILAIAN BULANAN =====
+$flash_tetap = $_SESSION['flash_tetap'] ?? '';
+unset($_SESSION['flash_tetap']);
+
+$cek = ambil($conn, "
+    SELECT COUNT(*) AS n, MAX(p.ditetapkan_pada) AS waktu, MAX(p.batas_hari) AS batas_tersimpan
+    FROM penilaian_bulanan p
+    JOIN siswa s ON s.id_siswa = p.id_siswa
+    WHERE s.id_kelas = ? AND p.bulan = ?
+", 'is', $id_kelas, $bulan)[0];
+$sudah_tetap = (int) $cek['n'] > 0;
+$waktu_tetap = (string) ($cek['waktu'] ?? '');
+
+// Tombol bisa ditekan kapan saja. Kalau barisnya sudah ada, isinya diperbarui.
+// Blok ini harus SEBELUM angka tersimpan dibaca di bawah, supaya yang dihitung adalah angka terbaru.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'tetapkan') {
+    if ($id_kelas <= 0) {
+        $_SESSION['flash_tetap'] = 'Anda belum ditetapkan sebagai wali kelas.';
+    } else {
+        try {
+            $conn->begin_transaction();
+            $waktu   = date('Y-m-d H:i:s');
+            $id_guru = (int) $info['id_guru'];
+
+            $stmt = $conn->prepare("
+                INSERT INTO penilaian_bulanan
+                (id_siswa, id_kebiasaan, bulan, hari_terlaksana, jumlah_hari, batas_hari, kategori, id_guru_penetap, ditetapkan_pada)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                    hari_terlaksana = VALUES(hari_terlaksana),
+                    jumlah_hari     = VALUES(jumlah_hari),
+                    batas_hari      = VALUES(batas_hari),
+                    kategori        = VALUES(kategori),
+                    id_guru_penetap = VALUES(id_guru_penetap),
+                    ditetapkan_pada = VALUES(ditetapkan_pada)
+            ");
+            foreach ($siswa as $sw) {
+                foreach ($kebiasaan as $kb) {
+                    $id_s = (int) $sw['id_siswa'];
+                    $id_k = (int) $kb['id_kebiasaan'];
+                    $hari = $capaian[$id_s][$id_k] ?? 0;
+                    $kat  = $hari >= $batas ? 'sudah_terbiasa' : 'belum_terbiasa';
+                    $stmt->bind_param('iisiiisis', $id_s, $id_k, $bulan, $hari, $jumlah_hari, $batas, $kat, $id_guru, $waktu);
+                    $stmt->execute();
+                }
+            }
+            $stmt->close();
+
+            $conn->commit();
+            $_SESSION['flash_tetap'] = 'Penilaian bulan ' . $bulan . ' berhasil ditetapkan.';
+        } catch (mysqli_sql_exception $ex) {
+            $conn->rollback();
+            error_log('tetapkan_nilai: ' . $ex->getMessage());
+            $_SESSION['flash_tetap'] = 'Gagal menetapkan penilaian. Coba lagi.';
+        }
+    }
+    header('Location: ?bulan=' . $bulan);
+    exit;
+}
+
+// Kalau sudah ditetapkan, tampilkan angka yang tersimpan (bukan hitung ulang)
+if ($sudah_tetap) {
+    $batas   = (int) $cek['batas_tersimpan'];
+    $capaian = [];
+    foreach (ambil($conn, "
+        SELECT p.id_siswa, p.id_kebiasaan, p.hari_terlaksana
+        FROM penilaian_bulanan p
+        JOIN siswa s ON s.id_siswa = p.id_siswa
+        WHERE s.id_kelas = ? AND p.bulan = ?
+    ", 'is', $id_kelas, $bulan) as $r) {
+        $capaian[$r['id_siswa']][$r['id_kebiasaan']] = (int) $r['hari_terlaksana'];
+    }
 }
 
 $terbiasa = [];
@@ -113,7 +193,7 @@ if (($_GET['ekspor'] ?? '') === 'excel') {
     exit;
 }
 
-// Rapor satu siswa
+// Rapor satu siswa (hanya siswa di kelas wali ini)
 $rapor = null;
 foreach ($siswa as $sw) {
     if ((int) $sw['id_siswa'] === (int) ($_GET['siswa'] ?? 0)) $rapor = $sw;
@@ -123,6 +203,17 @@ foreach ($siswa as $sw) {
 $cari = trim((string) ($_GET['q'] ?? ''));
 $tampil = array_filter($siswa, fn($sw) => $cari === '' || stripos($sw['nama'], $cari) !== false || stripos($sw['nisn'], $cari) !== false);
 $periode = date('m/Y', strtotime($awal));
+$label_status = $sudah_tetap ? '(ditetapkan)' : ($bulan === date('Y-m') ? '(sementara)' : '(belum ditetapkan)');
+//pop up
+if ($sudah_tetap) {
+    $pesan_konfirmasi = "Bulan ini SUDAH ditetapkan pada " . $waktu_tetap . ".\n\n"
+        . "Kalau dilanjutkan, hasil lama akan diganti dengan hitungan terbaru dari jurnal yang sudah divalidasi.\n\n"
+        . "Lanjutkan?";
+} else {
+    $pesan_konfirmasi = "Tetapkan penilaian bulan ini?\n\n"
+        . "Pastikan semua jurnal sudah divalidasi. Hasilnya akan tersimpan dan tampil di rapor orang tua.\n\n"
+        . "Lanjutkan?";
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -154,7 +245,12 @@ $periode = date('m/Y', strtotime($awal));
 <div class="area flex-1 flex flex-col h-full overflow-y-auto w-full">
 <main class="p-4 md:p-8 max-w-6xl mx-auto w-full space-y-4">
 
-<?php if ($rapor): ?>
+<?php if ($id_kelas <= 0): ?>
+    <div class="px-4 py-6 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm">
+        Anda belum ditetapkan sebagai wali kelas pada tahun ajaran aktif. Hubungi admin.
+    </div>
+
+<?php elseif ($rapor): ?>
     <div class="layar flex justify-between">
         <a href="?bulan=<?= e($bulan) ?>" class="text-sm font-semibold text-navy-dark">&larr; Kembali</a>
         <button onclick="window.print()" class="px-4 py-2 rounded-lg bg-navy-dark text-white text-sm font-semibold">Cetak / Simpan PDF</button>
@@ -162,7 +258,7 @@ $periode = date('m/Y', strtotime($awal));
     <div class="bg-white p-6 rounded-xl">
         <h1 class="text-center font-bold">RAPOR 7 KEBIASAAN ANAK INDONESIA HEBAT</h1>
         <p class="text-sm mt-3">Nama: <?= e($rapor['nama']) ?><br>NISN: <?= e($rapor['nisn']) ?><br>
-        Kelas: <?= e($info['nama_kelas'] ?? '-') ?><br>Periode: <?= e($periode) ?><br>
+        Kelas: <?= e($info['nama_kelas'] ?? '-') ?><br>Periode: <?= e($periode) ?> <?= e($label_status) ?><br>
         Hari tervalidasi: <?= $hari_valid[$rapor['id_siswa']] ?? 0 ?> dari <?= $jumlah_hari ?></p>
         <table class="dok mt-3">
             <tr><th>Kebiasaan</th><th>Jumlah Hari</th><th>Keterangan</th></tr>
@@ -193,6 +289,21 @@ $periode = date('m/Y', strtotime($awal));
             </div>
         </div>
 
+        <?php if ($flash_tetap !== ''): ?>
+            <div class="px-4 py-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-sm"><?= e($flash_tetap) ?></div>
+        <?php endif; ?>
+
+        <!-- Keterangan status (tanpa tombol) -->
+        <div class="px-4 py-3 rounded-xl border text-sm <?= $sudah_tetap ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800' ?>">
+            <?php if ($sudah_tetap): ?>
+                Penilaian bulan ini <b>sudah ditetapkan</b> pada <?= e($waktu_tetap) ?>. 
+            <?php elseif ($bulan === date('Y-m')): ?>
+                Bulan berjalan: angka <b>masih sementara</b>. Tekan <b>Tetapkan Bulan Ini</b> kapan saja, dan perbarui lagi nanti kalau perlu.
+            <?php else: ?>
+                Penilaian bulan ini <b>belum ditetapkan</b>. Pastikan semua jurnal sudah divalidasi, lalu tekan <b>Tetapkan Bulan Ini</b>.
+            <?php endif; ?>
+        </div>
+
         <div class="bg-white p-4 rounded-xl border border-gray-200 space-y-3">
             <form method="get" class="flex flex-wrap items-end gap-3 text-xs">
                 <label class="flex-1 min-w-[200px]">Cari nama atau NISN
@@ -204,13 +315,26 @@ $periode = date('m/Y', strtotime($awal));
                 <button class="px-4 py-2 rounded-lg bg-navy-dark text-white font-semibold">Tampilkan</button>
             </form>
             <div class="flex flex-wrap gap-2 text-xs">
-                <span class="px-3 py-1 rounded-lg bg-blue-50 text-navy-dark">Periode: <?= e($periode) ?><?= $bulan === date('Y-m') ? ' (sementara)' : '' ?></span>
+                <span class="px-3 py-1 rounded-lg bg-blue-50 text-navy-dark">Periode: <?= e($periode) ?> <?= e($label_status) ?></span>
                 <span class="px-3 py-1 rounded-lg bg-emerald-50 text-emerald-700">Sudah Terbiasa: minimal <?= $batas ?> dari <?= $jumlah_hari ?> hari</span>
             </div>
         </div>
 
         <div class="bg-white rounded-xl border border-gray-200 overflow-x-auto">
-            <div class="flex justify-between p-4 text-sm"><b>Daftar Siswa</b><span class="text-gray-500">Total: <?= count($tampil) ?> siswa</span></div>
+            <!-- Kepala daftar: judul + tombol Tetapkan -->
+            <div class="flex flex-wrap justify-between items-center gap-3 p-4 text-sm">
+                <div>
+                    <b>Daftar Siswa</b>
+                    <span class="text-gray-500 ml-2">Total: <?= count($tampil) ?> siswa</span>
+                </div>
+                <form method="post" action="?bulan=<?= e($bulan) ?>"
+                    onsubmit="return confirm(<?= e(json_encode($pesan_konfirmasi, JSON_UNESCAPED_UNICODE)) ?>);">
+                    <button type="submit" name="aksi" value="tetapkan"
+                        class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold">
+                        Tetapkan Bulan Ini
+                    </button>
+                </form>
+            </div>
             <table class="w-full text-xs text-center">
                 <tr class="bg-gray-50 text-gray-500"><th class="p-3 text-left">NISN &amp; Nama</th><th>JK</th><th>Hari Valid</th><th>Kebiasaan Terbiasa</th><th>Aksi</th></tr>
                 <?php if (!$tampil): ?><tr><td colspan="5" class="p-6 text-gray-400">Tidak ada data siswa.</td></tr><?php endif; ?>

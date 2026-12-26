@@ -3,7 +3,7 @@ $halaman_aktif = basename($_SERVER['PHP_SELF']);
 $menu_ortu = [
     ['beranda_ortu.php', 'Beranda'],
     ['portal_pengesahan_ortu.php', 'Portal Pengesahan'],
-    ['riwayat_semua.php', 'Refleksi Siswa'],
+    ['refleksi_bulanan.php', 'Refleksi Bulanan'],
     ['profil_ortu.php',  'Profil'],
 ];
 ?>
